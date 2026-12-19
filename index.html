@@ -1,0 +1,213 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Diet and training check-in</title>
+<meta name="claude:search" content="A mobile check-in form for fitness and nutrition coaching clients. People tap answers about their body stats, training, food habits, budget, supplements and health, then send everything to their coach on WhatsApp in one message. Big tap-to-select chips on a teal and white layout, like an onboarding questionnaire or intake survey.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wght@600;800&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#f4f6f5,#0e1413);--card:light-dark(#fff,#16201f);--ink:light-dark(#13201f,#e8efed);--mute:light-dark(#5b6b69,#9fb0ad);--line:light-dark(#d9e1df,#2a3735);--teal:#0f5c63;--teal2:light-dark(#e3f0ef,#163a3c);--acc:#ff5a36;--chip:light-dark(#f1f4f3,#1d2a29)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Inter,system-ui,sans-serif;overflow-x:clip;padding-bottom:110px}
+header{background:var(--teal);color:#fff;padding:28px 16px 34px}
+header div,main{max-width:720px;margin:0 auto}
+h1{font:800 clamp(30px,7vw,44px)/1.05 Archivo,sans-serif;margin:0 0 10px}
+header p{margin:0;opacity:.9;max-width:60ch}
+main{padding:0 16px}
+section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 16px 8px;margin-top:16px}
+section:first-child{margin-top:-18px}
+h2{font:700 20px/1.2 Archivo,sans-serif;margin:0 0 6px;color:var(--teal)}
+:root[data-theme=dark] h2{color:#7fd0d4}
+@media(prefers-color-scheme:dark){:root:not([data-theme=light]) h2{color:#7fd0d4}}
+.q{padding:12px 0 14px;border-top:1px solid var(--line)}
+h2+.q{border-top:0}
+.q>b{display:block;font-weight:600;margin-bottom:8px}
+.q>b i{color:var(--acc);font-style:normal}
+.q small{display:block;color:var(--mute);margin:-6px 0 8px;font-size:14px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chips input{position:absolute;opacity:0;pointer-events:none}
+.chips label{min-height:44px;display:inline-flex;align-items:center;padding:8px 14px;border-radius:999px;background:var(--chip);border:1.5px solid var(--line);cursor:pointer;user-select:none;font-size:15px}
+.chips input:checked+label{background:var(--teal);border-color:var(--teal);color:#fff}
+.chips input:focus-visible+label,input:focus-visible,textarea:focus-visible{outline:3px solid var(--acc);outline-offset:2px}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+.row>*{flex:1 1 140px}
+input[type=text],input[type=number],input[type=time],textarea{width:100%;font:16px Inter,sans-serif;padding:11px 12px;border-radius:10px;border:1.5px solid var(--line);background:var(--card);color:var(--ink);min-height:44px}
+textarea{min-height:70px;resize:vertical}
+.other{margin-top:8px;display:none}
+.other.on{display:block}
+.miss{background:light-dark(#fff1ec,#3a1d16);border-radius:10px;padding-inline:8px}
+footer{position:fixed;inset:auto 0 0 0;background:var(--card);border-top:1px solid var(--line);padding:12px 16px calc(12px + env(safe-area-inset-bottom))}
+footer div{max-width:720px;margin:0 auto;display:flex;gap:10px;align-items:center}
+#prog{flex:1;font-size:14px;color:var(--mute)}
+#bar{height:6px;background:var(--chip);border-radius:9px;margin-top:4px;overflow:hidden}
+#bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .3s}
+.btn{min-height:48px;padding:0 18px;border-radius:12px;border:0;font:600 16px Inter,sans-serif;display:inline-flex;align-items:center;text-decoration:none;cursor:pointer}
+#send{background:var(--acc);color:#fff}
+#copy{background:var(--chip);color:var(--ink);border:1.5px solid var(--line)}
+#msg{max-width:720px;margin:10px auto 0;color:var(--mute);font-size:14px;padding:0 16px}
+@media(prefers-reduced-motion:reduce){#bar i{transition:none}}
+</style>
+</head>
+<body>
+<header><div>
+<h1>Diet and training check&#8209;in</h1>
+<p>Takes about 3 minutes. Tap your answers, then press <b>Send on WhatsApp</b>. Your coach builds your plan from this. Questions marked <b style="color:#ffb39f">*</b> are needed.</p>
+</div></header>
+<main id="form"></main>
+<p id="msg">Nothing is saved on this page. Your answers only go to the WhatsApp chat you send them to.</p>
+<footer><div>
+<div id="prog"><span id="cnt">0 answered</span><div id="bar"><i></i></div></div>
+<button class="btn" id="copy" type="button">Copy</button>
+<a class="btn" id="send" href="https://wa.me/">Send on WhatsApp</a>
+</div></footer>
+
+<script>
+{
+// Coach's WhatsApp number with country code, digits only (e.g. "919876543210").
+// Leave empty and clients pick the chat themselves. A link ending in #919876543210 also sets it.
+const COACH = "";
+
+const S = [
+ ["About you", [
+  {id:"name", q:"Your name", t:"text", req:1, ph:"First name is fine"},
+  {id:"age", q:"Age", t:"num", req:1, ph:"Years"},
+  {id:"sex", q:"Sex", t:"one", req:1, o:["Male","Female"]},
+  {id:"height", q:"Height", t:"text", req:1, ph:"e.g. 5'8\" or 173 cm"},
+  {id:"weight", q:"Current weight (kg)", t:"num", req:1, ph:"kg"},
+  {id:"goalw", q:"Goal weight (kg)", t:"num", ph:"kg, or leave blank if unsure"},
+  {id:"goal", q:"Main goal", t:"one", req:1, o:["Lose fat","Build muscle","Lose fat + build muscle","Get stronger","Stay healthy / maintain","Sports performance"]}
+ ]],
+ ["Training and activity", [
+  {id:"train", q:"What training do you do?", t:"many", o:["Weights","Cardio / running","HIIT / CrossFit","Yoga / pilates","Sports","Not training yet"], other:1},
+  {id:"days", q:"Training days per week", t:"one", o:["0","1–2","3","4","5","6","7"]},
+  {id:"ttime", q:"Usual training time", t:"one", o:["Early morning (5–8 am)","Morning (8–11 am)","Afternoon","Evening (4–7 pm)","Night (after 7 pm)","Changes daily"]},
+  {id:"steps", q:"Activity outside the gym", t:"one", o:["Mostly sitting (under 3k steps)","Light (3–6k steps)","Moderate (6–10k steps)","Very active (10k+ steps)","Physical job"], hint:"Check your phone's step count if you're not sure"},
+  {id:"kcal", q:"Calorie target", t:"one", o:["Calculate it for me","I have one"], other:1, otherPh:"Your daily calories"}
+ ]],
+ ["Food", [
+  {id:"diet", q:"Diet type", t:"one", req:1, o:["Vegetarian","Eggetarian","Non-vegetarian","Vegan","Jain"]},
+  {id:"allergy", q:"Allergies or intolerances", t:"many", o:["None","Lactose / dairy","Gluten","Peanuts / nuts","Soy","Eggs","Seafood"], other:1},
+  {id:"carbs", q:"Carbs you eat and will keep buying", t:"many", o:["Roti / chapati","Rice","Poha / upma","Oats","Bread","Dalia","Millets (ragi, bajra, jowar)","Potato / sweet potato","Pasta / noodles"], other:1},
+  {id:"protein", q:"Protein foods you eat and will keep buying", t:"many", o:["Dal","Rajma / chole","Sprouts","Paneer","Curd / dahi","Milk","Greek yogurt","Tofu","Soya chunks","Eggs","Chicken","Fish","Mutton","Whey protein"], other:1},
+  {id:"fv", q:"Fruits and vegetables you like", t:"many", o:["Banana","Apple","Papaya","Seasonal fruit","Leafy greens","Mixed sabzi","Salad (cucumber, tomato, onion)","Carrot / beetroot"], other:1},
+  {id:"fats", q:"Fats and snacks you use", t:"many", o:["Ghee","Mustard / regular oil","Olive oil","Butter","Almonds / walnuts","Peanuts / peanut butter","Seeds (flax, chia, pumpkin)","Dark chocolate"], other:1},
+  {id:"avoid", q:"Foods you won't eat", t:"text", ph:"e.g. bitter gourd, mushrooms"}
+ ]],
+ ["Cooking, budget and routine", [
+  {id:"cook", q:"Who cooks your food?", t:"many", o:["Me","Family","Cook / maid","Tiffin / mess","Mostly eat out / order"]},
+  {id:"effort", q:"How much cooking will you do yourself per day?", t:"one", o:["None — ready to eat only","About 10 min","About 30 min","1 hour or more"]},
+  {id:"budget", q:"Daily food budget", t:"one", o:["Under ₹150","₹150–250","₹250–400","₹400–600","₹600+"], other:1, otherPh:"Other amount or currency"},
+  {id:"wake", q:"Wake-up time", t:"time"},
+  {id:"sleep", q:"Bedtime", t:"time"},
+  {id:"day", q:"Your day looks like", t:"one", o:["Office (fixed hours)","Work from home","Student","Shift work","Home maker","Business / irregular"], other:1},
+  {id:"meals", q:"Usual meal times", t:"text", ph:"e.g. breakfast 9, lunch 2, dinner 9:30"}
+ ]],
+ ["Health", [
+  {id:"supp", q:"Supplements you already take", t:"many", o:["None","Whey protein","Creatine","Multivitamin","Vitamin D","Vitamin B12","Omega-3 / fish oil","Iron","Calcium","Magnesium"], other:1},
+  {id:"issues", q:"Anything you want to improve?", t:"many", o:["Nothing specific","Skin","Hair fall","Sleep","Low energy","Bloating / gas","Acidity","Constipation","Joint pain","Cravings / overeating"], other:1},
+  {id:"med", q:"Medical conditions or medicines", t:"many", o:["None","Thyroid","PCOS / PCOD","Diabetes / high sugar","High BP","High cholesterol","Pregnant / breastfeeding","On regular medicine"], other:1, hint:"Your coach may ask you to check with a doctor for some of these"},
+  {id:"blood", q:"Blood tests", t:"many", o:["No recent test","I'll send my report photo on WhatsApp","Low vitamin D","Low B12","Low iron / haemoglobin"], other:1},
+  {id:"notes", q:"Anything else your coach should know", t:"area", ph:"Optional"}
+ ]]
+];
+
+const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const all = S.flatMap(s => s[1]);
+
+const field = f => {
+  const star = f.req ? " <i>*</i>" : "";
+  const hint = f.hint ? `<small>${esc(f.hint)}</small>` : "";
+  let inner = "";
+  if (f.t === "one" || f.t === "many") {
+    const type = f.t === "one" ? "radio" : "checkbox";
+    const opts = f.other ? [...f.o, f.id === "kcal" ? null : "Other"].filter(Boolean) : f.o;
+    inner = `<div class="chips">${opts.map((o, i) =>
+      `<input type="${type}" id="${f.id}-${i}" name="${f.id}" value="${esc(o)}"><label for="${f.id}-${i}">${esc(o)}</label>`).join("")}</div>`;
+    if (f.other) inner += `<input type="text" class="other" id="${f.id}-x" placeholder="${esc(f.otherPh || "Type here")}" aria-label="${esc(f.q)} other">`;
+  } else if (f.t === "area") {
+    inner = `<textarea id="${f.id}" placeholder="${esc(f.ph || "")}"></textarea>`;
+  } else {
+    const type = f.t === "num" ? "number" : f.t;
+    const mode = f.t === "num" ? ' inputmode="decimal" step="any"' : "";
+    inner = `<input type="${type}" id="${f.id}"${mode} placeholder="${esc(f.ph || "")}" aria-label="${esc(f.q)}">`;
+  }
+  return `<div class="q" id="q-${f.id}"><b>${esc(f.q)}${star}</b>${hint}${inner}</div>`;
+};
+
+document.getElementById("form").innerHTML =
+  S.map(([h, qs]) => `<section><h2>${esc(h)}</h2>${qs.map(field).join("")}</section>`).join("");
+
+// Read one answer as text ("" if unanswered)
+const val = f => {
+  if (f.t === "one" || f.t === "many") {
+    const picked = [...document.querySelectorAll(`input[name="${f.id}"]:checked`)].map(e => e.value);
+    const x = document.getElementById(f.id + "-x");
+    const extra = x && x.value.trim();
+    const out = picked.filter(p => p !== "Other");
+    if (extra) out.push(extra);
+    return out.join(", ");
+  }
+  return document.getElementById(f.id).value.trim();
+};
+
+// Show the "type here" box when Other (or "I have one") is picked
+const syncOther = () => all.filter(f => f.other).forEach(f => {
+  const x = document.getElementById(f.id + "-x");
+  const key = f.id === "kcal" ? "I have one" : "Other";
+  const on = [...document.querySelectorAll(`input[name="${f.id}"]:checked`)].some(e => e.value === key);
+  x.classList.toggle("on", on || !!x.value);
+});
+
+const text = () => {
+  const lines = ["*Diet & training check-in*"];
+  S.forEach(([h, qs]) => {
+    lines.push("", `*${h}*`);
+    qs.forEach(f => lines.push(`${f.q}: ${val(f) || "—"}`));
+  });
+  return lines.join("\n");
+};
+
+const coach = () => (location.hash.replace(/\D/g, "") || COACH);
+const send = document.getElementById("send");
+
+const update = () => {
+  syncOther();
+  const done = all.filter(f => val(f)).length;
+  document.getElementById("cnt").textContent = `${done} of ${all.length} answered`;
+  document.querySelector("#bar i").style.width = (done / all.length * 100) + "%";
+  send.href = `https://wa.me/${coach()}?text=${encodeURIComponent(text())}`;
+  document.querySelectorAll(".miss").forEach(e => { if (val(all.find(f => "q-" + f.id === e.id))) e.classList.remove("miss"); });
+};
+
+const missing = () => {
+  const m = all.filter(f => f.req && !val(f));
+  m.forEach(f => document.getElementById("q-" + f.id).classList.add("miss"));
+  if (m.length) {
+    document.getElementById("q-" + m[0].id).scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center"});
+    document.getElementById("msg").textContent = `Please answer: ${m.map(f => f.q).join(", ")}.`;
+  }
+  return m.length;
+};
+
+document.addEventListener("input", update);
+document.addEventListener("change", update);
+addEventListener("hashchange", update);
+send.addEventListener("click", e => {
+  if (missing()) { e.preventDefault(); return; }
+  update();
+  document.getElementById("msg").textContent = "WhatsApp should open with your answers. Press send there. If it doesn't open, use Copy and paste the answers into your coach's chat.";
+});
+document.getElementById("copy").addEventListener("click", async () => {
+  const m = document.getElementById("msg");
+  try { await navigator.clipboard.writeText(text()); m.textContent = "Copied. Paste it into your coach's WhatsApp chat."; }
+  catch { m.textContent = "Couldn't copy here. Use Send on WhatsApp instead."; }
+});
+update();
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
