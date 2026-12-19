@@ -17,8 +17,11 @@ header div,main{max-width:720px;margin:0 auto}
 h1{font:800 clamp(30px,7vw,44px)/1.05 Archivo,sans-serif;margin:0 0 10px}
 header p{margin:0;opacity:.9;max-width:60ch}
 main{padding:0 16px}
-section{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 16px 8px;margin-top:16px}
-section:first-child{margin-top:-18px}
+section{display:none;background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px 16px 8px;margin-top:-18px}
+section.on{display:block;animation:in .25s ease-out}
+@keyframes in{from{opacity:0;transform:translateX(16px)}}
+.step{display:block;color:var(--mute);font-size:14px;margin-bottom:2px}
+[hidden]{display:none!important}
 h2{font:700 20px/1.2 Archivo,sans-serif;margin:0 0 6px;color:var(--teal)}
 :root[data-theme=dark] h2{color:#7fd0d4}
 @media(prefers-color-scheme:dark){:root:not([data-theme=light]) h2{color:#7fd0d4}}
@@ -46,9 +49,10 @@ footer div{max-width:720px;margin:0 auto;display:flex;gap:10px;align-items:cente
 #bar i{display:block;height:100%;width:0;background:var(--acc);transition:width .3s}
 .btn{min-height:48px;padding:0 18px;border-radius:12px;border:0;font:600 16px Inter,sans-serif;display:inline-flex;align-items:center;text-decoration:none;cursor:pointer}
 #send{background:var(--acc);color:#fff}
-#copy{background:var(--chip);color:var(--ink);border:1.5px solid var(--line)}
+#copy,#back{background:var(--chip);color:var(--ink);border:1.5px solid var(--line)}
+#next{background:var(--teal);color:#fff;min-width:96px;justify-content:center}
 #msg{max-width:720px;margin:10px auto 0;color:var(--mute);font-size:14px;padding:0 16px}
-@media(prefers-reduced-motion:reduce){#bar i{transition:none}}
+@media(prefers-reduced-motion:reduce){#bar i{transition:none}section.on{animation:none}}
 </style>
 </head>
 <body>
@@ -60,8 +64,10 @@ footer div{max-width:720px;margin:0 auto;display:flex;gap:10px;align-items:cente
 <p id="msg">Nothing is saved on this page. Your answers only go to the WhatsApp chat you send them to.</p>
 <footer><div>
 <div id="prog"><span id="cnt">0 answered</span><div id="bar"><i></i></div></div>
-<button class="btn" id="copy" type="button">Copy</button>
-<a class="btn" id="send" href="https://wa.me/">Send on WhatsApp</a>
+<button class="btn" id="back" type="button">Back</button>
+<button class="btn" id="copy" type="button" hidden>Copy</button>
+<button class="btn" id="next" type="button">Next</button>
+<a class="btn" id="send" href="https://wa.me/" hidden>Send on WhatsApp</a>
 </div></footer>
 
 <script>
@@ -117,6 +123,20 @@ const S = [
 const esc = s => String(s).replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 const all = S.flatMap(s => s[1]);
 
+// Steps shown one at a time: 3–4 questions each
+const P = [
+ ["About you", ["name","age","sex","height"]],
+ ["Your goal", ["weight","goalw","goal","kcal"]],
+ ["Training", ["train","days","ttime","steps"]],
+ ["Diet basics", ["diet","allergy","avoid"]],
+ ["What you eat", ["carbs","protein","fv"]],
+ ["Fats and cooking", ["fats","cook","effort","budget"]],
+ ["Your routine", ["wake","sleep","day","meals"]],
+ ["Health", ["supp","issues","med"]],
+ ["Last bit", ["blood","notes"]]
+].map(([h, ids]) => [h, ids.map(id => all.find(f => f.id === id))]);
+let step = 0;
+
 const field = f => {
   const star = f.req ? " <i>*</i>" : "";
   const hint = f.hint ? `<small>${esc(f.hint)}</small>` : "";
@@ -138,7 +158,7 @@ const field = f => {
 };
 
 document.getElementById("form").innerHTML =
-  S.map(([h, qs]) => `<section><h2>${esc(h)}</h2>${qs.map(field).join("")}</section>`).join("");
+  P.map(([h, qs], i) => `<section id="step-${i}"><small class="step">Step ${i + 1} of ${P.length}</small><h2>${esc(h)}</h2>${qs.map(field).join("")}</section>`).join("");
 
 // Read one answer as text ("" if unanswered)
 const val = f => {
@@ -163,7 +183,7 @@ const syncOther = () => all.filter(f => f.other).forEach(f => {
 
 const text = () => {
   const lines = ["*Diet & training check-in*"];
-  S.forEach(([h, qs]) => {
+  P.forEach(([h, qs]) => {
     lines.push("", `*${h}*`);
     qs.forEach(f => lines.push(`${f.q}: ${val(f) || "—"}`));
   });
@@ -175,22 +195,47 @@ const send = document.getElementById("send");
 
 const update = () => {
   syncOther();
-  const done = all.filter(f => val(f)).length;
-  document.getElementById("cnt").textContent = `${done} of ${all.length} answered`;
-  document.querySelector("#bar i").style.width = (done / all.length * 100) + "%";
   send.href = `https://wa.me/${coach()}?text=${encodeURIComponent(text())}`;
   document.querySelectorAll(".miss").forEach(e => { if (val(all.find(f => "q-" + f.id === e.id))) e.classList.remove("miss"); });
 };
 
-const missing = () => {
-  const m = all.filter(f => f.req && !val(f));
+const missing = (list = all) => {
+  const m = list.filter(f => f.req && !val(f));
   m.forEach(f => document.getElementById("q-" + f.id).classList.add("miss"));
   if (m.length) {
+    const at = P.findIndex(([, qs]) => qs.includes(m[0]));
+    if (at !== step) show(at);
     document.getElementById("q-" + m[0].id).scrollIntoView({behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "center"});
     document.getElementById("msg").textContent = `Please answer: ${m.map(f => f.q).join(", ")}.`;
   }
   return m.length;
 };
+
+// One step on screen at a time
+function show(i) {
+  step = Math.max(0, Math.min(P.length - 1, i));
+  document.querySelectorAll("main section").forEach((s, k) => s.classList.toggle("on", k === step));
+  const last = step === P.length - 1;
+  document.querySelector("header p").hidden = step > 0;
+  document.getElementById("back").hidden = step === 0;
+  document.getElementById("next").hidden = last;
+  document.getElementById("send").hidden = !last;
+  document.getElementById("copy").hidden = !last;
+  document.getElementById("cnt").textContent = `Step ${step + 1} of ${P.length}`;
+  document.querySelector("#bar i").style.width = ((step + 1) / P.length * 100) + "%";
+  document.getElementById("msg").textContent = last
+    ? "Last step. Press Send on WhatsApp, then press send in WhatsApp."
+    : "Nothing is saved on this page. Your answers only go to the WhatsApp chat you send them to.";
+  scrollTo({top: 0, behavior: "auto"});
+}
+document.getElementById("next").addEventListener("click", () => { if (!missing(P[step][1])) show(step + 1); });
+document.getElementById("back").addEventListener("click", () => show(step - 1));
+// Enter in a text box moves on instead of doing nothing
+document.addEventListener("keydown", e => {
+  if (e.key === "Enter" && e.target.matches("input[type=text],input[type=number],input[type=time]") && step < P.length - 1) {
+    e.preventDefault(); document.getElementById("next").click();
+  }
+});
 
 document.addEventListener("input", update);
 document.addEventListener("change", update);
@@ -206,6 +251,7 @@ document.getElementById("copy").addEventListener("click", async () => {
   catch { m.textContent = "Couldn't copy here. Use Send on WhatsApp instead."; }
 });
 update();
+show(0);
 }
 </script>
 <script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('input,textarea,select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
